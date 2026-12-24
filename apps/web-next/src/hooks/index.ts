@@ -17,3 +17,5 @@ export type {
   TransactionTypeDefaults,
   TransactionDefaultsByType,
 } from "./useTransactionDefaults";
+export { useBudgetTransactionsLink } from "./useBudgetTransactionsLink";
+export { useBreakdown, useBreakdownMonthly } from "./useBreakdown";

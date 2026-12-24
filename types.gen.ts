@@ -166,6 +166,7 @@ export type Database = {
       }
       budgets: {
         Row: {
+          active: boolean
           created_at: string
           deleted_at: string | null
           description: string | null
@@ -179,6 +180,7 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          active?: boolean
           created_at?: string
           deleted_at?: string | null
           description?: string | null
@@ -192,6 +194,7 @@ export type Database = {
           user_id: string
         }
         Update: {
+          active?: boolean
           created_at?: string
           deleted_at?: string | null
           description?: string | null
@@ -557,6 +560,7 @@ export type Database = {
       }
       budgets_with_linked: {
         Row: {
+          active: boolean | null
           category_count: number | null
           created_at: string | null
           current_amount: number | null
@@ -737,6 +741,21 @@ export type Database = {
       }
     }
     Functions: {
+      breakdown_matches: {
+        Args: {
+          p_dimension: string
+          p_end: string
+          p_group_by_parent?: boolean
+          p_start: string
+          p_type: Database["public"]["Enums"]["transaction_type"]
+        }
+        Returns: {
+          amount: number
+          entity_id: string
+          tx_date: string
+          tx_id: string
+        }[]
+      }
       bulk_insert_transactions: {
         Args: { p_transactions: Json }
         Returns: Json
@@ -745,6 +764,7 @@ export type Database = {
       create_budget_with_links: {
         Args: { p_budget: Json; p_category_ids: string[]; p_tag_ids: string[] }
         Returns: {
+          active: boolean
           created_at: string
           deleted_at: string | null
           description: string | null
@@ -807,9 +827,42 @@ export type Database = {
           ok: boolean
         }[]
       }
+      get_breakdown: {
+        Args: {
+          p_dimension: string
+          p_end: string
+          p_group_by_parent?: boolean
+          p_start: string
+          p_type: Database["public"]["Enums"]["transaction_type"]
+        }
+        Returns: {
+          entity_id: string
+          entity_name: string
+          member_ids: string[]
+          parent_name: string
+          total: number
+          tx_count: number
+        }[]
+      }
+      get_breakdown_monthly: {
+        Args: {
+          p_dimension: string
+          p_end: string
+          p_entity_id: string
+          p_group_by_parent?: boolean
+          p_start: string
+          p_type: Database["public"]["Enums"]["transaction_type"]
+        }
+        Returns: {
+          month: string
+          total: number
+          tx_count: number
+        }[]
+      }
       get_budget_progress: {
         Args: never
         Returns: {
+          active: boolean
           created_at: string
           current_amount: number
           description: string
@@ -855,6 +908,7 @@ export type Database = {
           p_tag_ids: string[]
         }
         Returns: {
+          active: boolean
           created_at: string
           deleted_at: string | null
           description: string | null
