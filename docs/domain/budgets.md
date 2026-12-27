@@ -69,8 +69,7 @@ Liveness is judged per set. A budget linked to a category and a tag whose tag is
 soft-deleted therefore has an empty tag set, which is "no constraint", so it falls back to
 matching by category alone.
 
-`get_budget_progress()` is a thin wrapper over `budgets_with_linked`, so the match rule is defined
-in exactly one place.
+The match rule is defined in exactly one place: the `budgets_with_linked` view.
 
 ## Active flag
 

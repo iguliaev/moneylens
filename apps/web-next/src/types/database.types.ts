@@ -859,22 +859,6 @@ export type Database = {
           tx_count: number;
         }[];
       };
-      get_budget_progress: {
-        Args: never;
-        Returns: {
-          active: boolean;
-          created_at: string;
-          current_amount: number;
-          description: string;
-          end_date: string;
-          id: string;
-          name: string;
-          start_date: string;
-          target_amount: number;
-          type: Database["public"]["Enums"]["transaction_type"];
-          updated_at: string;
-        }[];
-      };
       get_transaction_tags: {
         Args: { p_transaction_id: string };
         Returns: Json;

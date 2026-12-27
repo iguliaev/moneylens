@@ -2,7 +2,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(30);
+select plan(29);
 
 -- ── Users ────────────────────────────────────────────────────────────────────
 select tests.create_supabase_user('bp_u1@test.com');
@@ -337,7 +337,7 @@ with
     returning id
   ),
   tx_u2 as (
-    -- test 9: user2's transaction; must NOT appear in user1's get_budget_progress()
+    -- test 9: user2's transaction; must NOT appear in user1's budgets_with_linked
     insert into public.transactions (user_id, date, type, category_id, amount)
     select tests.get_supabase_uid('bp_u2@test.com'), '2025-10-15', 'spend', c_u2.id, 999.00 from c_u2
     returning id
@@ -530,73 +530,73 @@ select tests.authenticate_as('bp_u1@test.com');
 
 -- 1) Category-only budget: spend tx in linked category → current_amount = 100
 select results_eq(
-    $$ select current_amount from public.get_budget_progress() where name = 'cat-only' $$,
+    $$ select current_amount from public.budgets_with_linked where name = 'cat-only' $$,
     array[100.00::numeric],
     'category-only budget counts matching transaction'
 );
 
 -- 2) Tag-only budget: spend tx tagged with linked tag → current_amount = 200
 select results_eq(
-    $$ select current_amount from public.get_budget_progress() where name = 'tag-only' $$,
+    $$ select current_amount from public.budgets_with_linked where name = 'tag-only' $$,
     array[200.00::numeric],
     'tag-only budget counts transaction matched via tag'
 );
 
 -- 3) Category + tag budget: a transaction satisfying both sets is counted once ($300 not $600)
 select results_eq(
-    $$ select current_amount from public.get_budget_progress() where name = 'cat-and-tag' $$,
+    $$ select current_amount from public.budgets_with_linked where name = 'cat-and-tag' $$,
     array[300.00::numeric],
     'budget linking a category and a tag counts a transaction satisfying both sets once'
 );
 
 -- 4) Date range: only the in-range transaction ($50) is counted; out-of-range ($999) excluded
 select results_eq(
-    $$ select current_amount from public.get_budget_progress() where name = 'dated' $$,
+    $$ select current_amount from public.budgets_with_linked where name = 'dated' $$,
     array[50.00::numeric],
     'date range filter excludes transactions outside start_date/end_date'
 );
 
 -- 5) Soft-deleted transaction: not counted → current_amount = 0
 select results_eq(
-    $$ select current_amount from public.get_budget_progress() where name = 'soft-del-tx' $$,
+    $$ select current_amount from public.budgets_with_linked where name = 'soft-del-tx' $$,
     array[0.00::numeric],
     'soft-deleted transaction is excluded from budget progress'
 );
 
 -- 6) Empty budget: no matching transactions → current_amount = 0 (COALESCE)
 select results_eq(
-    $$ select current_amount from public.get_budget_progress() where name = 'empty' $$,
+    $$ select current_amount from public.budgets_with_linked where name = 'empty' $$,
     array[0.00::numeric],
     'budget with no matching transactions returns current_amount = 0'
 );
 
 -- 7) Type mismatch: earn transaction in spend budget → not counted → current_amount = 0
 select results_eq(
-    $$ select current_amount from public.get_budget_progress() where name = 'type-mismatch' $$,
+    $$ select current_amount from public.budgets_with_linked where name = 'type-mismatch' $$,
     array[0.00::numeric],
     'transaction with wrong type is excluded from budget progress'
 );
 
 -- 8) Soft-deleted budget: must not appear in results at all
 select is_empty(
-    $$ select id from public.get_budget_progress() where name = 'deleted' $$,
-    'soft-deleted budget is not returned by get_budget_progress()'
+    $$ select id from public.budgets_with_linked where name = 'deleted' $$,
+    'soft-deleted budget is not returned by budgets_with_linked'
 );
 
 -- 9) User isolation: user1 sees their own budget (current_amount=900) and NOT user2's budget
 select results_eq(
-    $$ select current_amount from public.get_budget_progress() where name = 'user-isolation' $$,
+    $$ select current_amount from public.budgets_with_linked where name = 'user-isolation' $$,
     array[900.00::numeric],
     'user1 budget shows only user1 transactions (not user2 amount of 999)'
 );
 select is_empty(
-    $$ select id from public.get_budget_progress() where name = 'u2-budget' $$,
+    $$ select id from public.budgets_with_linked where name = 'u2-budget' $$,
     'user2 budget is not visible to user1'
 );
 
 -- 10) Soft-deleted category: category link excluded → current_amount = 0
 select results_eq(
-    $$ select current_amount from public.get_budget_progress() where name = 'deleted-cat' $$,
+    $$ select current_amount from public.budgets_with_linked where name = 'deleted-cat' $$,
     array[0.00::numeric],
     'budget linked to a soft-deleted category returns current_amount = 0'
 );
@@ -604,7 +604,7 @@ select results_eq(
 -- 11) Parent-linked budget: transaction filed under a CHILD category still counts
 -- (category_hierarchy traversal, not an exact category_id match)
 select results_eq(
-    $$ select current_amount from public.get_budget_progress() where name = 'parent-category' $$,
+    $$ select current_amount from public.budgets_with_linked where name = 'parent-category' $$,
     array[150.00::numeric],
     'budget linked to a parent category counts a transaction filed under its child category'
 );
@@ -614,7 +614,7 @@ select results_eq(
 -- self row), but the match is a single EXISTS predicate per transaction, so it
 -- is still counted exactly once (not doubled to 500.00)
 select results_eq(
-    $$ select current_amount from public.get_budget_progress() where name = 'parent-and-child-dedup' $$,
+    $$ select current_amount from public.budgets_with_linked where name = 'parent-and-child-dedup' $$,
     array[250.00::numeric],
     'budget linked to both a parent and its own child category does not double-count a child transaction'
 );
@@ -622,28 +622,28 @@ select results_eq(
 -- 13) AND between the sets: only the transaction satisfying BOTH the category
 -- set and the tag set counts; category-only ($10) and tag-only ($1) matches don't
 select results_eq(
-    $$ select current_amount from public.get_budget_progress() where name = 'and-cat-tag' $$,
+    $$ select current_amount from public.budgets_with_linked where name = 'and-cat-tag' $$,
     array[100.00::numeric],
     'budget with categories and tags counts only transactions matching both sets'
 );
 
 -- 14) OR within each set, AND between the sets
 select results_eq(
-    $$ select current_amount from public.get_budget_progress() where name = 'and-multi' $$,
+    $$ select current_amount from public.budgets_with_linked where name = 'and-multi' $$,
     array[63.00::numeric],
     'any linked category AND any linked tag: 20 + 30 + 13 counted (the transaction carrying both tags once), category-only and tag-only excluded'
 );
 
 -- 15) No links at all → matches nothing, even with same-type transactions in the window
 select results_eq(
-    $$ select current_amount from public.get_budget_progress() where name = 'no-links' $$,
+    $$ select current_amount from public.budgets_with_linked where name = 'no-links' $$,
     array[0.00::numeric],
     'budget with no links matches nothing instead of every transaction of its type'
 );
 
 -- 16) The only linked tag is soft-deleted → no live links → matches nothing
 select results_eq(
-    $$ select current_amount from public.get_budget_progress() where name = 'dead-tag-only' $$,
+    $$ select current_amount from public.budgets_with_linked where name = 'dead-tag-only' $$,
     array[0.00::numeric],
     'budget whose only linked tag is soft-deleted matches nothing instead of widening'
 );
@@ -663,31 +663,31 @@ select ok(
 -- 17) Liveness is judged per set: a live category plus only a soft-deleted tag → the tag set is
 -- empty (no constraint), so the budget falls back to matching by category alone
 select results_eq(
-    $$ select current_amount from public.get_budget_progress() where name = 'live-cat-dead-tag' $$,
+    $$ select current_amount from public.budgets_with_linked where name = 'live-cat-dead-tag' $$,
     array[40.00::numeric],
     'live category + soft-deleted tag: matches by category alone'
 );
 
 -- 18) Reverse: a soft-deleted category plus a live tag → matches by tag alone
 select results_eq(
-    $$ select current_amount from public.get_budget_progress() where name = 'dead-cat-live-tag' $$,
+    $$ select current_amount from public.budgets_with_linked where name = 'dead-cat-live-tag' $$,
     array[60.00::numeric],
     'soft-deleted category + live tag: matches by tag alone'
 );
 
 -- 19-21) Open-ended date sides, with boundary dates inclusive
 select results_eq(
-    $$ select current_amount from public.get_budget_progress() where name = 'open-start' $$,
+    $$ select current_amount from public.budgets_with_linked where name = 'open-start' $$,
     array[33.00::numeric],
     'end_date only: unbounded start, end date inclusive'
 );
 select results_eq(
-    $$ select current_amount from public.get_budget_progress() where name = 'open-end' $$,
+    $$ select current_amount from public.budgets_with_linked where name = 'open-end' $$,
     array[11.00::numeric],
     'start_date only: unbounded end, start date inclusive'
 );
 select results_eq(
-    $$ select current_amount from public.get_budget_progress() where name = 'open-both' $$,
+    $$ select current_amount from public.budgets_with_linked where name = 'open-both' $$,
     array[7.00::numeric],
     'no dates: every matching transaction counts'
 );
@@ -695,12 +695,12 @@ select results_eq(
 -- 22) Parent category + tag: a transaction under a child of the linked parent counts only if it
 -- also carries the tag
 select results_eq(
-    $$ select current_amount from public.get_budget_progress() where name = 'parent-and-tag' $$,
+    $$ select current_amount from public.budgets_with_linked where name = 'parent-and-tag' $$,
     array[70.00::numeric],
     'parent category AND tag: only the child transaction that carries the tag counts'
 );
 
--- 23) The view itself (what the UI reads), not just the wrapper: link counts count LIVE links only,
+-- 23) The view itself (what the UI reads): link counts count LIVE links only,
 -- and current_amount agrees with the rule. Ordered with the C collation so the expected
 -- order does not depend on the database locale's treatment of hyphens.
 select results_eq(
@@ -721,7 +721,7 @@ select results_eq(
     'budgets_with_linked: live link counts and current_amount follow the AND rule'
 );
 
--- 24-25) View-level isolation, without the wrapper's own auth.uid() filter
+-- 24-25) View-level isolation, per-user isolation
 select is_empty(
     $$ select id from public.budgets_with_linked where name = 'u2-budget' $$,
     'budgets_with_linked does not expose another user''s budget'
@@ -731,12 +731,7 @@ select is_empty(
     'budgets_with_linked returns only the caller''s budgets'
 );
 
--- 26-28) active: exposed by the wrapper and the view, defaults to true, and has no effect on matching
-select results_eq(
-    $$ select active, current_amount from public.get_budget_progress() where name = 'and-cat-tag' $$,
-    $$ values (false, 100.00::numeric) $$,
-    'get_budget_progress: an inactive budget reports active = false and still computes current_amount'
-);
+-- 26-28) active: exposed by the view, defaults to true, and has no effect on matching
 select results_eq(
     $$ select active, current_amount from public.budgets_with_linked where name = 'and-cat-tag' $$,
     $$ values (false, 100.00::numeric) $$,
